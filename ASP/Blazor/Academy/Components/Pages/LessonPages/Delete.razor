@@ -1,0 +1,60 @@
+@page "/lessons/delete"
+@using Microsoft.EntityFrameworkCore
+@using Academy.Models
+@inject IDbContextFactory<Academy.Data.AcademyContext> DbFactory
+@inject NavigationManager NavigationManager
+
+<PageTitle>Delete</PageTitle>
+
+<h1>Удаление занятия</h1>
+
+<p>Вы действительно хотите удалить это занятие?</p>
+<div>
+	<hr />
+	@if (lesson is null)
+	{
+		<p><em>Loading...</em></p>
+	}
+	else
+	{
+		<dl class="row">
+			<dt class="col-sm-2">Группа</dt>			<dd class="col-sm-10">@lesson.Group.group_name</dd>
+			<dt class="col-sm-2">Дисциплина</dt>		<dd class="col-sm-10">@lesson.Discipline.discipline_name</dd>
+			<dt class="col-sm-2">Преподаватель</dt>		<dd class="col-sm-10">@lesson.Teacher.full_name</dd>
+			<dt class="col-sm-2">Дата</dt>				<dd class="col-sm-10">@lesson.date.ToString("dd.MM.yyyy") @lesson.time.ToString("HH:mm")</dd>
+		</dl>
+		<EditForm method="post" Model="lesson" OnValidSubmit="DeleteLesson" FormName="delete" Enhance>
+			<button type="submit" class="btn btn-danger">Delete</button> |
+			<a href="/lessons">Back to List</a>
+		</EditForm>
+	}
+</div>
+
+@code {
+	private Lesson? lesson;
+
+	[SupplyParameterFromQuery]
+	private long lesson_id { get; set; }
+
+	protected override async Task OnInitializedAsync()
+	{
+		using var context = DbFactory.CreateDbContext();
+		lesson = await context.Schedule
+						.Include(l => l.Group)
+						.Include(l => l.Discipline)
+						.Include(l => l.Teacher)
+						.FirstOrDefaultAsync(m => m.lesson_id == lesson_id);
+
+		if (lesson is null)
+		{
+			NavigationManager.NavigateTo("notfound");
+		}
+	}
+
+	private async Task DeleteLesson()
+	{
+		using var context = DbFactory.CreateDbContext();
+		await context.Schedule.Where(l => l.lesson_id == lesson_id).ExecuteDeleteAsync();
+		NavigationManager.NavigateTo("/lessons");
+	}
+}

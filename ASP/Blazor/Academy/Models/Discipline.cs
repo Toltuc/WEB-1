@@ -20,5 +20,11 @@ namespace Academy.Models
 
 		//Navigation properties:
 		public ObservableCollection<TeachersDisciplinesRelation> TDR { get; set; }
+
+		//Дисциплины, которые зависят от этой дисциплины (this.discipline_id == DependentDisciplines.discipline):
+		public ObservableCollection<DependentDisciplines> DependentDisciplines { get; set; }
+		//Дисциплины, которые требуются для этой дисциплины (this.discipline_id == DependentDisciplines.dependent_discipline):
+		public ObservableCollection<DependentDisciplines> RequiredDisciplines { get; set; }
+		public ICollection<DisciplinesDirectionsRelation> DDR { get; set; }
 	}
 }

@@ -12,12 +12,17 @@
 <div class="controls">
 	<h1>Направления обучения (@context.Directions.Count())</h1>
 
-	<p>
+	<form action="/directions">
+		<input type="search" name="directionFilter" value="@DirectionFilter" />
+		<input type="submit" value="Поиск" class="btn btn-primary" />
+	</form>
+
+	<div>
 		<a href="directions/create" class="btn btn-primary">Добавить</a>
-	</p>
+	</div>
 </div>
 
-<QuickGrid Class="table" Items="context.Directions.Include(d => d.Groups).ThenInclude(g => g.Students)">
+<QuickGrid Class="table" Items="FilteredDirections" Pagination="pagination">
     <PropertyColumn Sortable="true" Property="direction => direction.direction_name" />
     <PropertyColumn Sortable="true" Property="direction => direction.Groups.Count" Title="Groups count" />
     <PropertyColumn Sortable="true" Property="direction => direction.Groups.Sum(g => g.Students.Count)" Title="Students count" />
@@ -28,9 +33,20 @@
         @* <a href="@($"directions/delete?direction_id={direction.direction_id}")">Delete</a> *@
     </TemplateColumn>
 </QuickGrid>
+<Paginator State="pagination" />
 
 @code {
     private AcademyContext context = default!;
+    PaginationState pagination = new PaginationState { ItemsPerPage = 10 };
+
+    [SupplyParameterFromQuery]
+    string? DirectionFilter { get; set; }
+
+    IQueryable<Direction> FilteredDirections =>
+        context.Directions
+            .Include(d => d.Groups)
+                .ThenInclude(g => g.Students)
+            .Where(d => d.direction_name.Contains(DirectionFilter ?? string.Empty));
 
     protected override void OnInitialized()
     {

@@ -1,0 +1,20 @@
+@* Общий компонент перевода числа из одной системы счисления в другую *@
+
+<hr />
+<h3>@Title</h3>
+<div class="numeric-converter">
+	<label>
+		@FromName (@FromBase):
+		<input @bind="input" @bind:event="oninput" @bind:after="Convert" placeholder="@Placeholder" />
+	</label>
+	<span class="arrow">&rarr;</span>
+	<label>
+		@ToName (@ToBase):
+		<output>@output</output>
+	</label>
+</div>
+@if (error is not null)
+{
+	<div class="text-danger">@error</div>
+}
+<hr />

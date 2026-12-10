@@ -1,0 +1,19 @@
+.power
+{
+	display:flex;
+	align-items:center;
+}
+	.power h3
+	{
+		margin:16px;
+	}
+	.power input
+	{
+		font-size:24px;
+		width:120px;
+	}
+	.power sup input
+	{
+		font-size:16px;
+		width:70px;
+	}

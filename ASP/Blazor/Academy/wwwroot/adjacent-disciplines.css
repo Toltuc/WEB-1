@@ -1,0 +1,24 @@
+﻿.adjacent-disciplines
+{
+	width:100%;
+	display:flex;
+	justify-content:space-between;
+}
+	.adjacent-disciplines > ul
+	{
+		min-width:45%;
+	}
+	.adjacent-disciplines > div
+	{
+		margin:16px;
+	}
+		.adjacent-disciplines > div ul
+		{
+			list-style:none;
+		}
+.disciplines-dropdown-container
+{
+	display:flex;
+	justify-content:space-between;
+	align-items:center;
+}

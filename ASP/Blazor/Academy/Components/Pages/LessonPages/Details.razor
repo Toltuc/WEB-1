@@ -1,0 +1,73 @@
+@page "/lessons/details"
+@rendermode InteractiveServer
+@using Microsoft.EntityFrameworkCore
+@using Academy.Models
+@inject IDbContextFactory<Academy.Data.AcademyContext> DbFactory
+@inject NavigationManager NavigationManager
+
+<PageTitle>Занятие</PageTitle>
+
+@if (lesson is null)
+{
+	<p><em>Loading...</em></p>
+}
+else
+{
+	<div class="controls">
+		<h1>@lesson.Discipline.discipline_name</h1>
+		<a href="@($"/lessons/delete?lesson_id={lesson.lesson_id}")" class="btn btn-danger">Удалить</a>
+	</div>
+	<hr />
+	<dl class="row">
+		<dt class="col-sm-2">Группа</dt>
+		<dd class="col-sm-10"><a href="@($"/groups/details?group_id={lesson.group}")">@lesson.Group.group_name</a></dd>
+		<dt class="col-sm-2">Дисциплина</dt>
+		<dd class="col-sm-10"><a href="@($"/disciplines/details?discipline_id={lesson.discipline}")">@lesson.Discipline.discipline_name</a></dd>
+		<dt class="col-sm-2">Преподаватель</dt>
+		<dd class="col-sm-10"><a href="@($"/teachers/details?teacher_id={lesson.teacher}")">@lesson.Teacher.full_name</a></dd>
+		<dt class="col-sm-2">Дата</dt>
+		<dd class="col-sm-10">@lesson.date.ToString("dd.MM.yyyy")</dd>
+		<dt class="col-sm-2">Время</dt>
+		<dd class="col-sm-10">@lesson.time.ToString("HH:mm")</dd>
+		<dt class="col-sm-2">Проведено</dt>
+		<dd class="col-sm-10">
+			<input type="checkbox" class="form-check-input" checked="@lesson.spent" @onchange="ToggleSpent" />
+		</dd>
+	</dl>
+	<div>
+		<a href="/lessons">Back to List</a>
+	</div>
+}
+
+@code {
+	private Lesson? lesson;
+
+	[SupplyParameterFromQuery]
+	private long lesson_id { get; set; }
+
+	protected override async Task OnInitializedAsync()
+	{
+		using var context = DbFactory.CreateDbContext();
+		lesson = await context.Schedule
+						.Include(l => l.Group)
+						.Include(l => l.Discipline)
+						.Include(l => l.Teacher)
+						.AsNoTracking()
+						.FirstOrDefaultAsync(m => m.lesson_id == lesson_id);
+
+		if (lesson is null)
+		{
+			NavigationManager.NavigateTo("notfound");
+		}
+	}
+
+	async Task ToggleSpent(ChangeEventArgs e)
+	{
+		bool spent = e.Value is bool b && b;
+		using var context = DbFactory.CreateDbContext();
+		await context.Schedule
+				.Where(l => l.lesson_id == lesson!.lesson_id)
+				.ExecuteUpdateAsync(s => s.SetProperty(l => l.spent, spent));
+		lesson!.spent = spent;
+	}
+}

@@ -1,0 +1,122 @@
+@page "/lessons"
+@rendermode InteractiveServer
+@using System.Globalization
+@using Microsoft.EntityFrameworkCore
+@using Academy.Models
+@using Academy.Components.Pages.GroupPages
+@inject IDbContextFactory<Academy.Data.AcademyContext> DbFactory
+
+<PageTitle>Расписание</PageTitle>
+
+<div class="controls">
+	<h1>Расписание</h1>
+	<div>
+		<a href="lessons/create" class="btn btn-primary">Добавить</a>
+	</div>
+</div>
+
+<div class="calendar-toolbar">
+	<select class="form-control" @bind="groupId" @bind:after="LoadLessons">
+		<option value="0">--- Все группы ---</option>
+		@foreach (Group g in groups)
+		{
+			<option value="@g.group_id">@g.group_name</option>
+		}
+	</select>
+	<div class="calendar-nav">
+		<button class="btn btn-outline-secondary" @onclick="() => ChangeMonth(-1)">&larr;</button>
+		<h3>@MonthTitle</h3>
+		<button class="btn btn-outline-secondary" @onclick="() => ChangeMonth(1)">&rarr;</button>
+		<button class="btn btn-link" @onclick="GoToday">Сегодня</button>
+	</div>
+	<div class="calendar-legend">
+		<span class="lesson spent">проведено</span>
+		<span class="lesson">запланировано</span>
+	</div>
+</div>
+
+<div class="calendar">
+	@foreach (string day in Week.DAYNAMES)
+	{
+		<div class="calendar-header">@day</div>
+	}
+	@for (DateOnly date = FirstCell; date <= LastCell; date = date.AddDays(1))
+	{
+		DateOnly current = date;
+		<div class="calendar-day @(current.Month != month.Month ? "other-month" : "") @(current == today ? "today" : "")">
+			<div class="calendar-date">@current.Day</div>
+			@if (lessonsByDate.TryGetValue(current, out List<Lesson>? dayLessons))
+			{
+				@foreach (Lesson lesson in dayLessons)
+				{
+					<a class="lesson @(lesson.spent ? "spent" : "")"
+					   href="@($"lessons/details?lesson_id={lesson.lesson_id}")"
+					   title="@($"{lesson.Group.group_name.Trim()}: {lesson.Discipline.discipline_name} ({lesson.Teacher.full_name})")">
+						<b>@lesson.time.ToString("HH:mm")</b>
+						@if (groupId == 0)
+						{
+							<span class="lesson-group">@lesson.Group.group_name.Trim()</span>
+						}
+						<span class="lesson-discipline">@lesson.Discipline.discipline_name</span>
+						<span class="lesson-teacher">@lesson.Teacher.last_name</span>
+					</a>
+				}
+			}
+		</div>
+	}
+</div>
+
+@code {
+	static readonly CultureInfo RU = new CultureInfo("ru-RU");
+
+	List<Group> groups = new();
+	Dictionary<DateOnly, List<Lesson>> lessonsByDate = new();
+	int groupId = 0;
+	DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+	DateOnly month = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+
+	//Календарь показывает полные недели (с понедельника по воскресенье):
+	DateOnly FirstCell => month.AddDays(-LessonPages.LearningCalendar.DayIndex(month.DayOfWeek));
+	DateOnly LastCell
+	{
+		get
+		{
+			DateOnly last = month.AddMonths(1).AddDays(-1);
+			return last.AddDays(6 - LessonPages.LearningCalendar.DayIndex(last.DayOfWeek));
+		}
+	}
+	string MonthTitle => RU.TextInfo.ToTitleCase(month.ToString("MMMM yyyy", RU));
+
+	protected override async Task OnInitializedAsync()
+	{
+		using var context = DbFactory.CreateDbContext();
+		groups = await context.Groups.OrderBy(g => g.group_name).ToListAsync();
+		await LoadLessons();
+	}
+
+	async Task LoadLessons()
+	{
+		using var context = DbFactory.CreateDbContext();
+		DateOnly from = FirstCell, to = LastCell;
+		IQueryable<Lesson> query = context.Schedule
+										.Include(l => l.Group)
+										.Include(l => l.Discipline)
+										.Include(l => l.Teacher)
+										.Where(l => l.date >= from && l.date <= to);
+		if (groupId != 0) query = query.Where(l => l.group == groupId);
+		List<Lesson> lessons = await query.OrderBy(l => l.date).ThenBy(l => l.time).AsNoTracking().ToListAsync();
+		lessonsByDate = lessons.GroupBy(l => l.date).ToDictionary(g => g.Key, g => g.ToList());
+	}
+
+	async Task ChangeMonth(int delta)
+	{
+		month = month.AddMonths(delta);
+		await LoadLessons();
+	}
+
+	async Task GoToday()
+	{
+		month = new DateOnly(today.Year, today.Month, 1);
+		await LoadLessons();
+	}
+}

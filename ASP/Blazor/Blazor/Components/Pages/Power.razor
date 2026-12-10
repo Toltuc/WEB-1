@@ -1,7 +1,11 @@
-﻿@page "/Power"
+@page "/Power"
+@rendermode InteractiveServer
 
+<hr />
 <h3>Power</h3>
-
-@code {
-
-}
+<div class="power">
+	<input type="number" step="any" @bind="number" @bind:after="Calculate" title="Число" />
+	<sup><input type="number" @bind="exponent" @bind:after="Calculate" title="Степень" /></sup>
+	<h3>= @result</h3>
+</div>
+<hr />

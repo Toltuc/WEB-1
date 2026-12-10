@@ -1,0 +1,28 @@
+.numeric-converter
+{
+	display:flex;
+	align-items:center;
+	flex-wrap:wrap;
+	gap:16px;
+}
+	.numeric-converter label
+	{
+		display:flex;
+		flex-direction:column;
+	}
+	.numeric-converter input, .numeric-converter output
+	{
+		font-size:24px;
+		font-family:Consolas, monospace;
+		min-width:260px;
+		min-height:44px;
+	}
+	.numeric-converter output
+	{
+		border-bottom:1px solid #ccc;
+		word-break:break-all;
+	}
+	.numeric-converter .arrow
+	{
+		font-size:32px;
+	}

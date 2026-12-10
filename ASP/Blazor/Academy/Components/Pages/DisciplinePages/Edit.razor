@@ -1,4 +1,5 @@
 ﻿@page "/disciplines/edit"
+@rendermode InteractiveServer
 @using Microsoft.EntityFrameworkCore
 @using Academy.Models
 @inject IDbContextFactory<Academy.Data.AcademyContext> DbFactory
@@ -6,10 +7,6 @@
 
 <PageTitle>Edit</PageTitle>
 
-@* <h1>Edit</h1> *@
-
-@* <h2>Discipline</h2>
-<hr /> *@
 @if (Discipline is null)
 {
     <p><em>Loading...</em></p>
@@ -18,28 +15,28 @@ else
 {
 	<h1>@Discipline.discipline_name</h1>
 	<hr />
-    <div class="row">
-        <div class="col-md-4">
-            <EditForm method="post" Model="Discipline" OnValidSubmit="UpdateDiscipline" FormName="edit" Enhance>
-                <DataAnnotationsValidator />
-                <ValidationSummary role="alert"/>
-                <input type="hidden" name="Discipline.discipline_id" value="@Discipline.discipline_id" />
-                <div class="mb-3">
-                <span class="text-danger">*</span>
-                    <label for="discipline_name" class="form-label">discipline_name:</label>
-                    <InputText id="discipline_name" @bind-Value="Discipline.discipline_name" class="form-control" aria-required="true"/>
-                    <ValidationMessage For="() => Discipline.discipline_name" class="text-danger" />
-                </div>
-                <div class="mb-3">
-                <span class="text-danger">*</span>
-                    <label for="number_of_lessons" class="form-label">number_of_lessons:</label>
-                    <InputNumber id="number_of_lessons" @bind-Value="Discipline.number_of_lessons" class="form-control" aria-required="true"/>
-                    <ValidationMessage For="() => Discipline.number_of_lessons" class="text-danger" />
-                </div>
-                <button type="submit" class="btn btn-primary">Save</button>
-            </EditForm>
-        </div>
-    </div>
+	<EditForm Model="Discipline" OnValidSubmit="UpdateDiscipline" FormName="edit">
+		<DataAnnotationsValidator />
+		<ValidationSummary role="alert"/>
+		<div class="row">
+			<div class="col-md-4">
+				<div class="mb-3">
+					<span class="text-danger">*</span>
+					<label for="discipline_name" class="form-label">discipline_name:</label>
+					<InputText id="discipline_name" @bind-Value="Discipline.discipline_name" class="form-control" aria-required="true"/>
+					<ValidationMessage For="() => Discipline.discipline_name" class="text-danger" />
+				</div>
+				<div class="mb-3">
+					<span class="text-danger">*</span>
+					<label for="number_of_lessons" class="form-label">number_of_lessons:</label>
+					<InputNumber id="number_of_lessons" @bind-Value="Discipline.number_of_lessons" class="form-control" aria-required="true"/>
+					<ValidationMessage For="() => Discipline.number_of_lessons" class="text-danger" />
+				</div>
+			</div>
+		</div>
+		<AdjacentDisciplines @ref="adjacentDisciplines" Discipline="Discipline" />
+		<button type="submit" class="btn btn-primary">Save</button>
+	</EditForm>
 }
 
 <div>
@@ -50,13 +47,14 @@ else
     [SupplyParameterFromQuery]
     private int discipline_id { get; set; }
 
-    [SupplyParameterFromForm]
     private Discipline? Discipline { get; set; }
+
+    AdjacentDisciplines adjacentDisciplines = default!;
 
     protected override async Task OnInitializedAsync()
     {
         using var context = DbFactory.CreateDbContext();
-        Discipline ??= await context.Disciplines.FirstOrDefaultAsync(m => m.discipline_id == discipline_id);
+        Discipline = await context.Disciplines.AsNoTracking().FirstOrDefaultAsync(m => m.discipline_id == discipline_id);
 
         if (Discipline is null)
         {
@@ -64,35 +62,23 @@ else
         }
     }
 
-    // To protect from overposting attacks, enable the specific properties you want to bind to.
-    // For more information, see https://learn.microsoft.com/aspnet/core/blazor/forms/#mitigate-overposting-attacks.
     private async Task UpdateDiscipline()
     {
         using var context = DbFactory.CreateDbContext();
-        context.Attach(Discipline!).State = EntityState.Modified;
-
-        try
+        Discipline? stored = await context.Disciplines.FindAsync(Discipline!.discipline_id);
+        if (stored is null)
         {
-            await context.SaveChangesAsync();
+            NavigationManager.NavigateTo("notfound");
+            return;
         }
-        catch (DbUpdateConcurrencyException)
-        {
-            if (!DisciplineExists(Discipline!.discipline_id))
-            {
-                NavigationManager.NavigateTo("notfound");
-            }
-            else
-            {
-                throw;
-            }
-        }
+        //Обновляем только скалярные свойства - навигационные коллекции не трогаем:
+        stored.discipline_name = Discipline.discipline_name;
+        stored.number_of_lessons = Discipline.number_of_lessons;
 
-        NavigationManager.NavigateTo("/disciplines");
-    }
+        //Требуемые и зависимые дисциплины:
+        adjacentDisciplines.Save(context);
 
-    private bool DisciplineExists(int discipline_id)
-    {
-        using var context = DbFactory.CreateDbContext();
-        return context.Disciplines.Any(e => e.discipline_id == discipline_id);
+        await context.SaveChangesAsync();
+        NavigationManager.NavigateTo($"/disciplines/details?discipline_id={Discipline.discipline_id}");
     }
 }

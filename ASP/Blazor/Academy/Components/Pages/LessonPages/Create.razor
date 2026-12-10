@@ -1,0 +1,204 @@
+@page "/lessons/create"
+@rendermode InteractiveServer
+@using Microsoft.EntityFrameworkCore
+@using Academy.Models
+@inject IDbContextFactory<Academy.Data.AcademyContext> DbFactory
+@inject NavigationManager NavigationManager
+
+<PageTitle>Выставление расписания</PageTitle>
+
+<h1>Выставление расписания</h1>
+<hr />
+<div class="row">
+	<div class="col-md-5">
+		<div class="mb-3">
+			<span class="text-danger">*</span>
+			<label for="group" class="form-label">Группа:</label>
+			<select id="group" class="form-control" @bind="groupId" @bind:after="SelectGroup">
+				<option value="-1">--- Выберите группу ---</option>
+				@foreach (Group g in groups)
+				{
+					<option value="@g.group_id">@g.group_name</option>
+				}
+			</select>
+		</div>
+
+		<div class="mb-3">
+			<span class="text-danger">*</span>
+			<label for="discipline" class="form-label">Дисциплина:</label>
+			<select id="discipline" class="form-control" @bind="disciplineId" @bind:after="SelectDiscipline" disabled="@(group is null)">
+				@if (group is null)
+				{
+					<option value="-1">--- Для начала выберите группу ---</option>
+				}
+				else
+				{
+					<option value="-1">--- Выберите дисциплину ---</option>
+					@foreach (Discipline d in availableDisciplines)
+					{
+						<option value="@d.discipline_id">@d.discipline_name (@ScheduledCount(d.discipline_id)/@d.number_of_lessons)</option>
+					}
+				}
+			</select>
+			@if (group is not null && availableDisciplines.Count == 0)
+			{
+				<div class="text-muted">Нет дисциплин, доступных для выставления: все дисциплины направления
+					'@group.Direction.direction_name' уже в расписании или их требования не выполнены.</div>
+			}
+		</div>
+
+		<div class="mb-3">
+			<span class="text-danger">*</span>
+			<label for="teacher" class="form-label">Преподаватель:</label>
+			<select id="teacher" class="form-control" @bind="teacherId" disabled="@(discipline is null)">
+				@if (discipline is null)
+				{
+					<option value="-1">--- Для начала выберите дисциплину ---</option>
+				}
+				else
+				{
+					<option value="-1">--- Выберите преподавателя ---</option>
+					@foreach (TeachersDisciplinesRelation tdr in discipline.TDR)
+					{
+						<option value="@tdr.teacher">@tdr.Teacher.full_name</option>
+					}
+				}
+			</select>
+		</div>
+
+		<div class="mb-3">
+			<span class="text-danger">*</span>
+			<label for="date" class="form-label">Дата первого занятия:</label>
+			<InputDate id="date" @bind-Value="date" class="form-control" />
+		</div>
+		<div class="mb-3">
+			<span class="text-danger">*</span>
+			<label for="time" class="form-label">Время:</label>
+			<InputDate Type="InputDateType.Time" id="time" @bind-Value="time" class="form-control" />
+		</div>
+
+		@if (error is not null)
+		{
+			<div class="alert alert-danger">@error</div>
+		}
+
+		<button class="btn btn-primary" @onclick="AddLessons" disabled="@(!CanSubmit || saving)">Выставить</button>
+	</div>
+</div>
+
+<div>
+	<a href="/lessons">Back to List</a>
+</div>
+
+@code {
+	List<Group> groups = new();
+	List<Discipline> availableDisciplines = new();
+	Dictionary<int, int> scheduled = new();		//discipline_id -> количество занятий группы в расписании
+
+	int groupId = -1;
+	int disciplineId = -1;
+	int teacherId = -1;
+	Group? group;
+	Discipline? discipline;
+	DateOnly date = DateOnly.FromDateTime(DateTime.Today);
+	TimeOnly time = new TimeOnly(9, 0);
+	string? error;
+	bool saving;
+
+	bool CanSubmit => group is not null && discipline is not null && teacherId > 0;
+	int ScheduledCount(int discipline_id) => scheduled.GetValueOrDefault(discipline_id);
+
+	protected override async Task OnInitializedAsync()
+	{
+		using var context = DbFactory.CreateDbContext();
+		groups = await context.Groups.OrderBy(g => g.group_name).ToListAsync();
+	}
+
+	async Task SelectGroup()
+	{
+		error = null;
+		discipline = null;
+		disciplineId = teacherId = -1;
+		availableDisciplines.Clear();
+		if (groupId < 0) { group = null; return; }
+
+		using var context = DbFactory.CreateDbContext();
+		group = await context.Groups
+						.Include(g => g.Direction)
+							.ThenInclude(d => d.DDR)
+								.ThenInclude(ddr => ddr.Discipline)
+									.ThenInclude(d => d.RequiredDisciplines)
+						.AsSplitQuery()
+						.FirstAsync(g => g.group_id == groupId);
+
+		scheduled = await context.Schedule
+						.Where(l => l.group == groupId)
+						.GroupBy(l => l.discipline)
+						.ToDictionaryAsync(g => g.Key, g => g.Count());
+
+		//Предлагаем только дисциплины направления группы (DisciplinesDirectionsRelation),
+		//которые ещё не выставлены полностью и для которых выставлены все требуемые дисциплины:
+		availableDisciplines = group.Direction.DDR
+						.Select(ddr => ddr.Discipline)
+						.Where(d => !IsComplete(d) && d.RequiredDisciplines.All(rd => IsComplete(rd.discipline)))
+						.OrderBy(d => d.discipline_name)
+						.ToList();
+
+		//Время - время начала занятий группы, дата - следующий учебный день после последнего занятия:
+		int learning_days = group.learning_days ?? 0;
+		time = group.start_time ?? time;
+		DateOnly? last = await context.Schedule
+						.Where(l => l.group == groupId)
+						.MaxAsync(l => (DateOnly?)l.date);
+		date = last is not null
+			? LearningCalendar.NextLearningDate(learning_days, last.Value)
+			: LearningCalendar.FirstLearningDate(learning_days, group.start_date ?? DateOnly.FromDateTime(DateTime.Today));
+	}
+
+	bool IsComplete(Discipline d) => ScheduledCount(d.discipline_id) >= d.number_of_lessons;
+	bool IsComplete(int discipline_id)
+	{
+		Discipline? d = group?.Direction.DDR.Select(ddr => ddr.Discipline).FirstOrDefault(x => x.discipline_id == discipline_id);
+		//Требуемой дисциплины нет в направлении группы - считаем, что требование не мешает выставлению:
+		return d is null || IsComplete(d);
+	}
+
+	async Task SelectDiscipline()
+	{
+		error = null;
+		teacherId = -1;
+		if (disciplineId < 0) { discipline = null; return; }
+		using var context = DbFactory.CreateDbContext();
+		discipline = await context.Disciplines
+						.Include(d => d.TDR)
+							.ThenInclude(tdr => tdr.Teacher)
+						.FirstAsync(d => d.discipline_id == disciplineId);
+	}
+
+	async Task AddLessons()
+	{
+		if (!CanSubmit) return;
+		Teacher teacher = discipline!.TDR.First(tdr => tdr.teacher == teacherId).Teacher;
+		saving = true;
+		error = null;
+		try
+		{
+			using var context = DbFactory.CreateDbContext();
+			//Хранимая процедура выставляет занятия по дисциплине, начиная с указанной даты, по учебным дням группы.
+			//ExecuteSqlAsync с интерполяцией передаёт значения как SQL-параметры (защита от SQL-инъекций).
+			await context.Database.ExecuteSqlAsync
+			(
+				$"SET DATEFIRST 1; EXEC sp_InsertSchedule {group!.group_name.Trim()}, {discipline.discipline_name}, {teacher.last_name}, {date.ToString("yyyy-MM-dd")}, {time.ToString("HH:mm")}"
+			);
+			NavigationManager.NavigateTo("/lessons");
+		}
+		catch (Exception ex)
+		{
+			error = $"Не удалось выставить расписание: {ex.GetBaseException().Message}";
+		}
+		finally
+		{
+			saving = false;
+		}
+	}
+}

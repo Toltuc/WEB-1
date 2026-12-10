@@ -47,6 +47,40 @@
 		</div>
 
 		<div class="nav-item px-3">
+			<NavLink class="nav-link" @onclick="() => expandNumerics = !expandNumerics">
+				<span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Numerics
+			</NavLink>
+		</div>
+		@if (expandNumerics)
+		{
+		<div class="submenu">
+			<div class="nav-item px-3">
+				<NavLink class="nav-link" href="Dec2Bin">
+					<span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Dec2Bin
+				</NavLink>
+			</div>
+
+			<div class="nav-item px-3">
+				<NavLink class="nav-link" href="Dec2Hex">
+					<span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Dec2Hex
+				</NavLink>
+			</div>
+
+			<div class="nav-item px-3">
+				<NavLink class="nav-link" href="Bin2Dec">
+					<span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Bin2Dec
+				</NavLink>
+			</div>
+
+			<div class="nav-item px-3">
+				<NavLink class="nav-link" href="Hex2Dec">
+					<span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Hex2Dec
+				</NavLink>
+			</div>
+		</div>
+		}
+
+		<div class="nav-item px-3">
 			<NavLink class="nav-link" @onclick="() => expand = !expand">
 				<span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Crypto
 			</NavLink>
@@ -78,5 +112,6 @@
 
 @code
 {
-	bool expand;
+	bool expand;			//Подменю Crypto
+	bool expandNumerics;	//Подменю Numerics
 }

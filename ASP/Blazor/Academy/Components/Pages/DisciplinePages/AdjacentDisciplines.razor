@@ -1,0 +1,122 @@
+@using Academy.Models;
+@using Microsoft.EntityFrameworkCore;
+@inject IDbContextFactory<Academy.Data.AcademyContext> DbFactory;
+
+@*
+	Редактор смежных дисциплин (таблица 'DependentDisciplines'):
+		Требуемые  - изучаются ДО 'Discipline':    discipline = требуемая,  dependent_discipline = Discipline;
+		Зависимые  - изучаются ПОСЛЕ 'Discipline': discipline = Discipline, dependent_discipline = зависимая.
+	Изменения копятся в компоненте и записываются в Базу методом Save() при сохранении страницы 'Edit'.
+*@
+<div class="adjacent-disciplines">
+	<div>
+		<h5>Требуемые дисциплины</h5>
+		<div class="disciplines-dropdown-container">
+			<select @bind="selectedRequired" class="form-control">
+				<option value="-1">--- Выберите дисциплину ---</option>
+				@foreach (Discipline d in Available)
+				{
+					<option value="@d.discipline_id">@d.discipline_name</option>
+				}
+			</select>
+			<button type="button" class="btn btn-primary" @onclick="AddRequired">Добавить</button>
+		</div>
+		<ul>
+			@foreach (Discipline d in Selected(required))
+			{
+				<li>
+					@d.discipline_name
+					<button type="button" class="btn btn-sm btn-link text-danger" @onclick="() => required.Remove(d.discipline_id)">удалить</button>
+				</li>
+			}
+		</ul>
+	</div>
+	<div>
+		<h5>Зависимые дисциплины</h5>
+		<div class="disciplines-dropdown-container">
+			<select @bind="selectedDependent" class="form-control">
+				<option value="-1">--- Выберите дисциплину ---</option>
+				@foreach (Discipline d in Available)
+				{
+					<option value="@d.discipline_id">@d.discipline_name</option>
+				}
+			</select>
+			<button type="button" class="btn btn-primary" @onclick="AddDependent">Добавить</button>
+		</div>
+		<ul>
+			@foreach (Discipline d in Selected(dependent))
+			{
+				<li>
+					@d.discipline_name
+					<button type="button" class="btn btn-sm btn-link text-danger" @onclick="() => dependent.Remove(d.discipline_id)">удалить</button>
+				</li>
+			}
+		</ul>
+	</div>
+</div>
+
+@code
+{
+	[Parameter, EditorRequired]
+	public Discipline Discipline { get; set; } = default!;
+
+	List<Discipline> disciplines = new();
+
+	HashSet<int> required = new();			//Требуемые дисциплины (с учётом несохранённых изменений)
+	HashSet<int> dependent = new();			//Зависимые дисциплины (с учётом несохранённых изменений)
+	HashSet<int> originalRequired = new();	//Требуемые дисциплины в Базе
+	HashSet<int> originalDependent = new();	//Зависимые дисциплины в Базе
+
+	int selectedRequired = -1;
+	int selectedDependent = -1;
+
+	//Дисциплина не может требовать саму себя,
+	//а одна и та же дисциплина не может быть одновременно требуемой и зависимой (это был бы цикл):
+	IEnumerable<Discipline> Available => disciplines.Where(d =>
+		d.discipline_id != Discipline.discipline_id &&
+		!required.Contains(d.discipline_id) &&
+		!dependent.Contains(d.discipline_id));
+
+	IEnumerable<Discipline> Selected(HashSet<int> ids) => disciplines.Where(d => ids.Contains(d.discipline_id));
+
+	protected override async Task OnInitializedAsync()
+	{
+		using var context = DbFactory.CreateDbContext();
+		disciplines = await context.Disciplines.OrderBy(d => d.discipline_name).ToListAsync();
+		originalRequired = (await context.DependentDisciplines
+							.Where(dd => dd.dependent_discipline == Discipline.discipline_id)
+							.Select(dd => dd.discipline).ToListAsync()).ToHashSet();
+		originalDependent = (await context.DependentDisciplines
+							.Where(dd => dd.discipline == Discipline.discipline_id)
+							.Select(dd => dd.dependent_discipline).ToListAsync()).ToHashSet();
+		required = new HashSet<int>(originalRequired);
+		dependent = new HashSet<int>(originalDependent);
+	}
+
+	void AddRequired()
+	{
+		if (IsValidChoice(selectedRequired)) required.Add(selectedRequired);
+		selectedRequired = -1;
+	}
+	void AddDependent()
+	{
+		if (IsValidChoice(selectedDependent)) dependent.Add(selectedDependent);
+		selectedDependent = -1;
+	}
+	bool IsValidChoice(int id) =>
+		id >= 0 && id != Discipline.discipline_id && !required.Contains(id) && !dependent.Contains(id);
+
+	//Вызывается со страницы 'Edit' перед SaveChanges() - добавляет изменения в контекст:
+	public void Save(Academy.Data.AcademyContext context)
+	{
+		int id = Discipline.discipline_id;
+		foreach (int r in required.Except(originalRequired))
+			context.DependentDisciplines.Add(new DependentDisciplines { discipline = r, dependent_discipline = id });
+		foreach (int r in originalRequired.Except(required))
+			context.DependentDisciplines.Remove(new DependentDisciplines { discipline = r, dependent_discipline = id });
+		foreach (int d in dependent.Except(originalDependent))
+			context.DependentDisciplines.Add(new DependentDisciplines { discipline = id, dependent_discipline = d });
+		foreach (int d in originalDependent.Except(dependent))
+			context.DependentDisciplines.Remove(new DependentDisciplines { discipline = id, dependent_discipline = d });
+	}
+}
