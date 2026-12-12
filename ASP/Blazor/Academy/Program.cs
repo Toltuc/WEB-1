@@ -1,4 +1,5 @@
-﻿using Academy.Components;
+﻿using Academy;
+using Academy.Components;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Academy.Data;
@@ -34,6 +35,8 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+app.UseSitePassword();
 
 app.UseStaticFiles();
 app.UseAntiforgery();
