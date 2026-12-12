@@ -46,7 +46,13 @@ dotnet run
 
 ### Хранимая процедура `sp_InsertSchedule`
 
-Страница выставления расписания (`/lessons/create`) вызывает процедуру `sp_InsertSchedule`. Она **не входит** в скрипт создания базы: она из курса, её нужно взять из репозитория преподавателя [P_421_ASP](https://github.com/okovtun/P_421_ASP) и выполнить в базе `P_421_Academy`. Без неё остальные страницы работают, а выставление расписания - нет.
+Страница выставления расписания (`/lessons/create`) вызывает процедуру `sp_InsertSchedule`. Она **не входит** в `create_academy.sql`. Её определение лежит в `Academy/Database/sp_InsertSchedule.sql`; выполнить его после скрипта создания базы:
+
+```bash
+sqlcmd -S localhost\SQLEXPRESS -E -i Academy/Database/sp_InsertSchedule.sql
+```
+
+Процедура написана по схеме из `create_academy.sql` и по вызову из `Create.razor`: в репозитории преподавателя [P_421_ASP](https://github.com/okovtun/P_421_ASP) её определения нет. Без неё остальные страницы работают, а выставление расписания - нет.
 
 ## Структура
 
