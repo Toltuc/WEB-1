@@ -1,0 +1,67 @@
+﻿@using Academy.Models;
+@using Microsoft.EntityFrameworkCore;
+@inject IDbContextFactory<Academy.Data.AcademyContext> DbFactory
+
+<div class="mb-3">
+	<span class="text-danger">*</span>
+	<label for="group" class="form-label">group:</label>
+	@* <InputNumber id="group" @bind-Value="Lesson.group" class="form-control" aria-required="true" /> *@
+	@* <ValidationMessage For="() => Lesson.group" class="text-danger" /> *@
+	<select @bind="group" @bind:after="SetGroup" class="form-control">
+		<option value="-1">--- Выберите группу ---</option>
+		@foreach (Group group in Context.Groups)
+		{
+			<option value="@group.group_id">@group.group_name</option>
+		}
+	</select>
+</div>
+@code
+{
+	// Academy.Data.AcademyContext context;
+	[Parameter]
+	public Group Group { get; set; }
+	[Parameter]
+	public EventCallback<Group> GroupChanged { get; set; }
+
+	[Parameter]
+	public Lesson Lesson { get; set; }
+	[Parameter]
+	public EventCallback<Lesson> LessonChanged { get; set; }
+
+	[Parameter]
+	public Academy.Data.AcademyContext Context { get; set; }
+
+	int group = -1;
+
+	void SetGroup()
+	{
+		Group = Context.Groups
+						.Include(g => g.Direction)
+							.ThenInclude(d => d.DDR)
+								.ThenInclude(ddr => ddr.Discipline)
+									.ThenInclude(d => d.RequiredDisciplines)
+						.Where(g => g.group_id == this.group).First();
+		//if(Group.start_time != null)
+		Lesson.time = Group.start_time != null ? Group.start_time.Value : new TimeOnly(0);
+
+		Lesson.date =
+		Context.Schedule.Where(l => l.group == Group.group_id).Count() == 0 ?
+		Group.start_date.Value :
+		Context.Schedule
+		.Where(l => l.group == Group.group_id)
+		.Max(l => l.date);
+
+		if (Context.Schedule.Where(l => l.group == Group.group_id).Count() != 0)
+		{
+			string query =
+$"SET DATEFIRST 1; SELECT dbo.GetNextLearningDate(N'{Group.group_name.Trim()}', N'{Lesson.date}') AS VALUE";
+			//var chtototam =
+			Lesson.date =
+			Context.Database
+			.SqlQueryRaw<DateOnly>(query).AsEnumerable()
+			.First();
+		}
+
+		GroupChanged.InvokeAsync(Group);
+	}
+}
