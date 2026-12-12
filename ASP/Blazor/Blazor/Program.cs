@@ -1,3 +1,4 @@
+using Blazor;
 using Blazor.Components;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -17,6 +18,8 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+app.UseSitePassword();
 
 app.UseStaticFiles();
 app.UseAntiforgery();
